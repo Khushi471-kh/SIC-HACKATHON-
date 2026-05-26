@@ -1,0 +1,183 @@
+"use client"
+
+import { MapPin, AlertTriangle } from "lucide-react"
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { Badge } from "@/components/ui/badge"
+
+type Priority = "Low" | "Medium" | "High" | "Critical"
+type Status = "Submitted" | "Under Review" | "In Progress" | "Resolved" | "Rejected"
+
+interface Complaint {
+  id: string
+  ticketId: string
+  latitude: number
+  longitude: number
+  areaId: string
+  priority: Priority
+  status: Status
+  confidence: number
+  createdAt: string
+  description?: string
+}
+
+interface ComplaintsMapProps {
+  complaints: Complaint[]
+}
+
+const priorityColors: Record<Priority, string> = {
+  Low: "#64748b",
+  Medium: "#3b82f6",
+  High: "#f59e0b",
+  Critical: "#ef4444",
+}
+
+export function ComplaintsMap({ complaints }: ComplaintsMapProps) {
+  // Calculate bounds for the map
+  const minLat = Math.min(...complaints.map((c) => c.latitude))
+  const maxLat = Math.max(...complaints.map((c) => c.latitude))
+  const minLng = Math.min(...complaints.map((c) => c.longitude))
+  const maxLng = Math.max(...complaints.map((c) => c.longitude))
+
+  const mapToPosition = (lat: number, lng: number) => {
+    const x = ((lng - minLng) / (maxLng - minLng || 1)) * 100
+    const y = ((maxLat - lat) / (maxLat - minLat || 1)) * 100
+    return { x: Math.max(5, Math.min(95, x)), y: Math.max(5, Math.min(95, y)) }
+  }
+
+  const criticalCount = complaints.filter((c) => c.priority === "Critical").length
+  const highCount = complaints.filter((c) => c.priority === "High").length
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="flex items-center justify-between">
+          <span>Complaints Map</span>
+          <div className="flex gap-2">
+            {criticalCount > 0 && (
+              <Badge className="bg-red-500">
+                <AlertTriangle className="mr-1 h-3 w-3" />
+                {criticalCount} Critical
+              </Badge>
+            )}
+            {highCount > 0 && (
+              <Badge className="bg-amber-500">{highCount} High</Badge>
+            )}
+          </div>
+        </CardTitle>
+        <CardDescription>Geographic distribution of reported potholes</CardDescription>
+      </CardHeader>
+      <CardContent>
+        <div className="relative aspect-[16/9] w-full overflow-hidden rounded-lg bg-slate-900 border border-border">
+          {/* Grid overlay */}
+          <div className="absolute inset-0">
+            <svg className="h-full w-full" xmlns="http://www.w3.org/2000/svg">
+              <defs>
+                <pattern id="grid" width="50" height="50" patternUnits="userSpaceOnUse">
+                  <path d="M 50 0 L 0 0 0 50" fill="none" stroke="rgba(255,255,255,0.05)" strokeWidth="1" />
+                </pattern>
+              </defs>
+              <rect width="100%" height="100%" fill="url(#grid)" />
+            </svg>
+          </div>
+
+          {/* Simulated roads */}
+          <div className="absolute inset-0">
+            <svg className="h-full w-full" xmlns="http://www.w3.org/2000/svg">
+              {/* Main roads */}
+              <line x1="0%" y1="30%" x2="100%" y2="30%" stroke="rgba(255,255,255,0.1)" strokeWidth="8" />
+              <line x1="0%" y1="70%" x2="100%" y2="70%" stroke="rgba(255,255,255,0.1)" strokeWidth="8" />
+              <line x1="25%" y1="0%" x2="25%" y2="100%" stroke="rgba(255,255,255,0.1)" strokeWidth="6" />
+              <line x1="50%" y1="0%" x2="50%" y2="100%" stroke="rgba(255,255,255,0.1)" strokeWidth="8" />
+              <line x1="75%" y1="0%" x2="75%" y2="100%" stroke="rgba(255,255,255,0.1)" strokeWidth="6" />
+              {/* Secondary roads */}
+              <line x1="0%" y1="50%" x2="100%" y2="50%" stroke="rgba(255,255,255,0.05)" strokeWidth="4" />
+              <line x1="10%" y1="0%" x2="10%" y2="100%" stroke="rgba(255,255,255,0.05)" strokeWidth="3" />
+              <line x1="90%" y1="0%" x2="90%" y2="100%" stroke="rgba(255,255,255,0.05)" strokeWidth="3" />
+            </svg>
+          </div>
+
+          {/* Complaint markers */}
+          {complaints.map((complaint) => {
+            const pos = mapToPosition(complaint.latitude, complaint.longitude)
+            const color = priorityColors[complaint.priority]
+            return (
+              <div
+                key={complaint.id}
+                className="absolute -translate-x-1/2 -translate-y-1/2 group cursor-pointer"
+                style={{ left: `${pos.x}%`, top: `${pos.y}%` }}
+              >
+                {/* Pulse effect for critical */}
+                {complaint.priority === "Critical" && (
+                  <span
+                    className="absolute h-6 w-6 -translate-x-1/2 -translate-y-1/2 left-1/2 top-1/2 rounded-full animate-ping opacity-75"
+                    style={{ backgroundColor: color }}
+                  />
+                )}
+                {/* Marker */}
+                <div
+                  className="relative flex h-4 w-4 items-center justify-center rounded-full shadow-lg transition-transform hover:scale-150"
+                  style={{ backgroundColor: color }}
+                >
+                  <div className="h-2 w-2 rounded-full bg-white/50" />
+                </div>
+                {/* Tooltip */}
+                <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 hidden group-hover:block z-10">
+                  <div className="rounded-lg bg-card border border-border p-2 text-xs shadow-lg whitespace-nowrap">
+                    <p className="font-mono font-semibold text-foreground">{complaint.ticketId}</p>
+                    <p className="text-muted-foreground">{complaint.priority} Priority</p>
+                  </div>
+                </div>
+              </div>
+            )
+          })}
+
+          {/* Legend */}
+          <div className="absolute bottom-3 left-3 rounded-lg bg-card/90 backdrop-blur-sm border border-border p-3">
+            <p className="mb-2 text-xs font-medium text-muted-foreground">Priority Legend</p>
+            <div className="flex flex-col gap-1.5">
+              {(["Critical", "High", "Medium", "Low"] as Priority[]).map((priority) => (
+                <div key={priority} className="flex items-center gap-2">
+                  <div
+                    className="h-3 w-3 rounded-full"
+                    style={{ backgroundColor: priorityColors[priority] }}
+                  />
+                  <span className="text-xs text-foreground">{priority}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* Coordinates display */}
+          <div className="absolute bottom-3 right-3 rounded-lg bg-card/90 backdrop-blur-sm border border-border px-3 py-2">
+            <p className="font-mono text-xs text-muted-foreground">
+              {complaints.length} markers displayed
+            </p>
+          </div>
+
+          {/* Map label */}
+          <div className="absolute top-3 left-3 flex items-center gap-2 rounded-lg bg-card/90 backdrop-blur-sm border border-border px-3 py-2">
+            <MapPin className="h-4 w-4 text-primary" />
+            <span className="text-sm font-medium text-foreground">City Overview</span>
+          </div>
+        </div>
+
+        {/* Stats below map */}
+        <div className="mt-4 grid grid-cols-4 gap-4">
+          {(["Critical", "High", "Medium", "Low"] as Priority[]).map((priority) => {
+            const count = complaints.filter((c) => c.priority === priority).length
+            return (
+              <div key={priority} className="rounded-lg bg-secondary/50 p-3 text-center">
+                <div
+                  className="mx-auto mb-1 h-3 w-3 rounded-full"
+                  style={{ backgroundColor: priorityColors[priority] }}
+                />
+                <p className="text-lg font-bold text-foreground">{count}</p>
+                <p className="text-xs text-muted-foreground">{priority}</p>
+              </div>
+            )
+          })}
+        </div>
+      </CardContent>
+    </Card>
+  )
+}

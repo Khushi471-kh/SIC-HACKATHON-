@@ -1,0 +1,163 @@
+"use client"
+
+import React from "react"
+
+import { useState } from "react"
+import { useRouter } from "next/navigation"
+import { Eye, EyeOff, Mail, Lock, Shield, ArrowRight, Loader2, AlertTriangle } from "lucide-react"
+import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
+import { Label } from "@/components/ui/label"
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+
+export function AdminLogin() {
+  const router = useRouter()
+  const [showPassword, setShowPassword] = useState(false)
+  const [isLoading, setIsLoading] = useState(false)
+  const [error, setError] = useState("")
+
+  const [email, setEmail] = useState("")
+  const [password, setPassword] = useState("")
+  const [accessCode, setAccessCode] = useState("")
+
+  const handleLogin = async (e: React.FormEvent) => {
+    e.preventDefault()
+    setIsLoading(true)
+    setError("")
+
+    // Simulate admin authentication
+    await new Promise((resolve) => setTimeout(resolve, 1500))
+
+    // Mock validation - in production this would verify against a database
+    if (accessCode !== "ADMIN2024") {
+      setError("Invalid access code. Please contact your system administrator.")
+      setIsLoading(false)
+      return
+    }
+
+    // Store admin session (mock)
+    localStorage.setItem("adminLoggedIn", "true")
+    localStorage.setItem("adminEmail", email)
+
+    setIsLoading(false)
+    router.push("/admin")
+  }
+
+  return (
+    <div className="flex min-h-screen items-center justify-center bg-secondary/30 px-4 py-12">
+      <Card className="w-full max-w-md">
+        <CardHeader className="text-center">
+          <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-primary/10">
+            <Shield className="h-8 w-8 text-primary" />
+          </div>
+          <CardTitle className="text-2xl font-bold">Admin Portal</CardTitle>
+          <CardDescription>
+            Secure access for municipal administrators and engineers
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <form onSubmit={handleLogin} className="space-y-4">
+            {error && (
+              <div className="flex items-center gap-2 rounded-lg bg-destructive/10 p-3 text-sm text-destructive">
+                <AlertTriangle className="h-4 w-4" />
+                {error}
+              </div>
+            )}
+
+            <div className="space-y-2">
+              <Label htmlFor="admin-email">Official Email</Label>
+              <div className="relative">
+                <Mail className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                <Input
+                  id="admin-email"
+                  type="email"
+                  placeholder="admin@municipality.gov"
+                  className="pl-10"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  required
+                  disabled={isLoading}
+                />
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="admin-password">Password</Label>
+              <div className="relative">
+                <Lock className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                <Input
+                  id="admin-password"
+                  type={showPassword ? "text" : "password"}
+                  placeholder="Enter your password"
+                  className="pl-10 pr-10"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  required
+                  disabled={isLoading}
+                />
+                <button
+                  type="button"
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                  onClick={() => setShowPassword(!showPassword)}
+                >
+                  {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                </button>
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="access-code">Access Code</Label>
+              <div className="relative">
+                <Shield className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                <Input
+                  id="access-code"
+                  type="password"
+                  placeholder="Enter admin access code"
+                  className="pl-10"
+                  value={accessCode}
+                  onChange={(e) => setAccessCode(e.target.value)}
+                  required
+                  disabled={isLoading}
+                />
+              </div>
+              <p className="text-xs text-muted-foreground">
+                Demo access code: ADMIN2024
+              </p>
+            </div>
+
+            <Button type="submit" className="w-full gap-2" disabled={isLoading}>
+              {isLoading ? (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  Authenticating...
+                </>
+              ) : (
+                <>
+                  Access Dashboard
+                  <ArrowRight className="h-4 w-4" />
+                </>
+              )}
+            </Button>
+          </form>
+
+          <div className="mt-6 rounded-lg bg-secondary/50 p-4">
+            <h4 className="mb-2 text-sm font-medium text-foreground">Security Notice</h4>
+            <p className="text-xs text-muted-foreground">
+              This portal is restricted to authorized municipal personnel only. 
+              All login attempts are monitored and logged for security purposes.
+            </p>
+          </div>
+
+          <div className="mt-4 text-center text-sm text-muted-foreground">
+            <p>
+              Not an administrator?{" "}
+              <a href="/login" className="text-primary hover:underline">
+                Citizen Portal
+              </a>
+            </p>
+          </div>
+        </CardContent>
+      </Card>
+    </div>
+  )
+}

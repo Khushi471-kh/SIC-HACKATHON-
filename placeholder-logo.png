@@ -1,0 +1,394 @@
+"use client"
+
+import { useState } from "react"
+import {
+  AlertTriangle,
+  CheckCircle2,
+  Clock,
+  Filter,
+  MapPin,
+  Search,
+  TrendingUp,
+  Wrench,
+  ChevronDown,
+  Eye,
+  MoreHorizontal,
+} from "lucide-react"
+import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { Badge } from "@/components/ui/badge"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog"
+import { ComplaintsMap } from "./complaints-map"
+import { HeatmapView } from "./heatmap-view"
+
+type Status = "Submitted" | "Under Review" | "In Progress" | "Resolved" | "Rejected"
+type Priority = "Low" | "Medium" | "High" | "Critical"
+type ViewMode = "table" | "map" | "heatmap"
+
+interface Complaint {
+  id: string
+  ticketId: string
+  latitude: number
+  longitude: number
+  areaId: string
+  priority: Priority
+  status: Status
+  confidence: number
+  createdAt: string
+  description?: string
+}
+
+// Mock data
+const mockComplaints: Complaint[] = Array.from({ length: 25 }, (_, i) => ({
+  id: `${i + 1}`,
+  ticketId: `SR-${Date.now().toString(36).toUpperCase()}-${Math.random().toString(36).substring(2, 6).toUpperCase()}`,
+  latitude: 40.7128 + (Math.random() - 0.5) * 0.15,
+  longitude: -74.006 + (Math.random() - 0.5) * 0.15,
+  areaId: `AREA-${Math.floor(Math.random() * 10) + 1}`,
+  priority: (["Low", "Medium", "High", "Critical"] as Priority[])[Math.floor(Math.random() * 4)],
+  status: (["Submitted", "Under Review", "In Progress", "Resolved"] as Status[])[Math.floor(Math.random() * 4)],
+  confidence: 0.75 + Math.random() * 0.24,
+  createdAt: new Date(Date.now() - Math.random() * 14 * 24 * 60 * 60 * 1000).toISOString(),
+  description: ["Large pothole", "Deep crack in road", "Multiple potholes", "Surface damage"][Math.floor(Math.random() * 4)],
+}))
+
+const stats = [
+  { label: "Total Reports", value: 247, icon: AlertTriangle, change: "+12%", color: "text-primary" },
+  { label: "Pending Review", value: 34, icon: Clock, change: "-5%", color: "text-amber-400" },
+  { label: "In Progress", value: 18, icon: Wrench, change: "+8%", color: "text-purple-400" },
+  { label: "Resolved", value: 195, icon: CheckCircle2, change: "+23%", color: "text-green-400" },
+]
+
+const priorityColors: Record<Priority, string> = {
+  Low: "bg-slate-500",
+  Medium: "bg-blue-500",
+  High: "bg-amber-500",
+  Critical: "bg-red-500",
+}
+
+const statusColors: Record<Status, string> = {
+  Submitted: "bg-blue-500/20 text-blue-400 border-blue-500/30",
+  "Under Review": "bg-amber-500/20 text-amber-400 border-amber-500/30",
+  "In Progress": "bg-purple-500/20 text-purple-400 border-purple-500/30",
+  Resolved: "bg-green-500/20 text-green-400 border-green-500/30",
+  Rejected: "bg-red-500/20 text-red-400 border-red-500/30",
+}
+
+export function AdminDashboard() {
+  const [viewMode, setViewMode] = useState<ViewMode>("table")
+  const [statusFilter, setStatusFilter] = useState<string>("all")
+  const [priorityFilter, setPriorityFilter] = useState<string>("all")
+  const [searchQuery, setSearchQuery] = useState("")
+  const [selectedComplaint, setSelectedComplaint] = useState<Complaint | null>(null)
+  const [complaints, setComplaints] = useState(mockComplaints)
+
+  const filteredComplaints = complaints.filter((c) => {
+    if (statusFilter !== "all" && c.status !== statusFilter) return false
+    if (priorityFilter !== "all" && c.priority !== priorityFilter) return false
+    if (searchQuery && !c.ticketId.toLowerCase().includes(searchQuery.toLowerCase())) return false
+    return true
+  })
+
+  const updateStatus = (id: string, newStatus: Status) => {
+    setComplaints((prev) =>
+      prev.map((c) => (c.id === id ? { ...c, status: newStatus } : c))
+    )
+    setSelectedComplaint(null)
+  }
+
+  const formatDate = (iso: string) => {
+    return new Date(iso).toLocaleDateString("en-US", {
+      month: "short",
+      day: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+    })
+  }
+
+  return (
+    <div className="min-h-screen bg-background">
+      <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
+        {/* Header */}
+        <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <h1 className="text-2xl font-bold text-foreground">Admin Dashboard</h1>
+            <p className="text-muted-foreground">Manage and track pothole complaints</p>
+          </div>
+          <div className="flex items-center gap-2">
+            <Badge variant="outline" className="gap-1 border-green-500/50 text-green-400">
+              <span className="h-2 w-2 rounded-full bg-green-500 animate-pulse" />
+              System Online
+            </Badge>
+          </div>
+        </div>
+
+        {/* Stats */}
+        <div className="mb-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          {stats.map((stat) => (
+            <Card key={stat.label}>
+              <CardContent className="p-4">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <p className="text-sm text-muted-foreground">{stat.label}</p>
+                    <p className="text-2xl font-bold text-foreground">{stat.value}</p>
+                  </div>
+                  <div className={`flex h-12 w-12 items-center justify-center rounded-lg bg-secondary ${stat.color}`}>
+                    <stat.icon className="h-6 w-6" />
+                  </div>
+                </div>
+                <div className="mt-2 flex items-center gap-1 text-xs">
+                  <TrendingUp className="h-3 w-3 text-green-400" />
+                  <span className="text-green-400">{stat.change}</span>
+                  <span className="text-muted-foreground">vs last week</span>
+                </div>
+              </CardContent>
+            </Card>
+          ))}
+        </div>
+
+        {/* Filters & View Toggle */}
+        <Card className="mb-6">
+          <CardContent className="p-4">
+            <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+              <div className="flex flex-1 flex-col gap-3 sm:flex-row">
+                <div className="relative flex-1 max-w-sm">
+                  <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                  <Input
+                    placeholder="Search by ticket ID..."
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    className="pl-9"
+                  />
+                </div>
+                <div className="flex gap-2">
+                  <Select value={statusFilter} onValueChange={setStatusFilter}>
+                    <SelectTrigger className="w-[140px]">
+                      <Filter className="mr-2 h-4 w-4" />
+                      <SelectValue placeholder="Status" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="all">All Status</SelectItem>
+                      <SelectItem value="Submitted">Submitted</SelectItem>
+                      <SelectItem value="Under Review">Under Review</SelectItem>
+                      <SelectItem value="In Progress">In Progress</SelectItem>
+                      <SelectItem value="Resolved">Resolved</SelectItem>
+                    </SelectContent>
+                  </Select>
+                  <Select value={priorityFilter} onValueChange={setPriorityFilter}>
+                    <SelectTrigger className="w-[140px]">
+                      <SelectValue placeholder="Priority" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="all">All Priority</SelectItem>
+                      <SelectItem value="Critical">Critical</SelectItem>
+                      <SelectItem value="High">High</SelectItem>
+                      <SelectItem value="Medium">Medium</SelectItem>
+                      <SelectItem value="Low">Low</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
+              <div className="flex gap-1 rounded-lg bg-secondary p-1">
+                {(["table", "map", "heatmap"] as ViewMode[]).map((mode) => (
+                  <Button
+                    key={mode}
+                    variant={viewMode === mode ? "default" : "ghost"}
+                    size="sm"
+                    onClick={() => setViewMode(mode)}
+                    className="capitalize"
+                  >
+                    {mode}
+                  </Button>
+                ))}
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+
+        {/* Main Content */}
+        {viewMode === "table" && (
+          <Card>
+            <CardHeader>
+              <CardTitle>Complaints ({filteredComplaints.length})</CardTitle>
+              <CardDescription>Click on a complaint to view details and update status</CardDescription>
+            </CardHeader>
+            <CardContent>
+              <div className="overflow-x-auto">
+                <table className="w-full">
+                  <thead>
+                    <tr className="border-b border-border text-left text-sm text-muted-foreground">
+                      <th className="pb-3 pr-4 font-medium">Ticket ID</th>
+                      <th className="pb-3 pr-4 font-medium">Location</th>
+                      <th className="pb-3 pr-4 font-medium">Priority</th>
+                      <th className="pb-3 pr-4 font-medium">Status</th>
+                      <th className="pb-3 pr-4 font-medium">Confidence</th>
+                      <th className="pb-3 pr-4 font-medium">Date</th>
+                      <th className="pb-3 font-medium">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {filteredComplaints.map((complaint) => (
+                      <tr
+                        key={complaint.id}
+                        className="border-b border-border/50 hover:bg-secondary/50 transition-colors"
+                      >
+                        <td className="py-3 pr-4">
+                          <span className="font-mono text-sm text-foreground">{complaint.ticketId}</span>
+                        </td>
+                        <td className="py-3 pr-4">
+                          <div className="flex items-center gap-1 text-sm text-muted-foreground">
+                            <MapPin className="h-3 w-3" />
+                            <span>{complaint.latitude.toFixed(3)}, {complaint.longitude.toFixed(3)}</span>
+                          </div>
+                        </td>
+                        <td className="py-3 pr-4">
+                          <Badge className={priorityColors[complaint.priority]}>{complaint.priority}</Badge>
+                        </td>
+                        <td className="py-3 pr-4">
+                          <Badge variant="outline" className={statusColors[complaint.status]}>
+                            {complaint.status}
+                          </Badge>
+                        </td>
+                        <td className="py-3 pr-4">
+                          <span className="text-sm text-foreground">{(complaint.confidence * 100).toFixed(0)}%</span>
+                        </td>
+                        <td className="py-3 pr-4">
+                          <span className="text-sm text-muted-foreground">{formatDate(complaint.createdAt)}</span>
+                        </td>
+                        <td className="py-3">
+                          <div className="flex items-center gap-1">
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              onClick={() => setSelectedComplaint(complaint)}
+                            >
+                              <Eye className="h-4 w-4" />
+                            </Button>
+                            <DropdownMenu>
+                              <DropdownMenuTrigger asChild>
+                                <Button variant="ghost" size="icon">
+                                  <MoreHorizontal className="h-4 w-4" />
+                                </Button>
+                              </DropdownMenuTrigger>
+                              <DropdownMenuContent align="end">
+                                <DropdownMenuItem onClick={() => updateStatus(complaint.id, "Under Review")}>
+                                  Mark Under Review
+                                </DropdownMenuItem>
+                                <DropdownMenuItem onClick={() => updateStatus(complaint.id, "In Progress")}>
+                                  Mark In Progress
+                                </DropdownMenuItem>
+                                <DropdownMenuItem onClick={() => updateStatus(complaint.id, "Resolved")}>
+                                  Mark Resolved
+                                </DropdownMenuItem>
+                                <DropdownMenuItem
+                                  className="text-destructive"
+                                  onClick={() => updateStatus(complaint.id, "Rejected")}
+                                >
+                                  Reject
+                                </DropdownMenuItem>
+                              </DropdownMenuContent>
+                            </DropdownMenu>
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </CardContent>
+          </Card>
+        )}
+
+        {viewMode === "map" && <ComplaintsMap complaints={filteredComplaints} />}
+
+        {viewMode === "heatmap" && <HeatmapView complaints={filteredComplaints} />}
+
+        {/* Complaint Detail Dialog */}
+        <Dialog open={!!selectedComplaint} onOpenChange={() => setSelectedComplaint(null)}>
+          <DialogContent className="max-w-md">
+            <DialogHeader>
+              <DialogTitle>Complaint Details</DialogTitle>
+              <DialogDescription>
+                Ticket: {selectedComplaint?.ticketId}
+              </DialogDescription>
+            </DialogHeader>
+            {selectedComplaint && (
+              <div className="space-y-4">
+                <div className="grid grid-cols-2 gap-4">
+                  <div>
+                    <p className="text-sm text-muted-foreground">Status</p>
+                    <Badge variant="outline" className={statusColors[selectedComplaint.status]}>
+                      {selectedComplaint.status}
+                    </Badge>
+                  </div>
+                  <div>
+                    <p className="text-sm text-muted-foreground">Priority</p>
+                    <Badge className={priorityColors[selectedComplaint.priority]}>
+                      {selectedComplaint.priority}
+                    </Badge>
+                  </div>
+                  <div>
+                    <p className="text-sm text-muted-foreground">Confidence</p>
+                    <p className="font-semibold text-foreground">{(selectedComplaint.confidence * 100).toFixed(1)}%</p>
+                  </div>
+                  <div>
+                    <p className="text-sm text-muted-foreground">Area</p>
+                    <p className="font-semibold text-foreground">{selectedComplaint.areaId}</p>
+                  </div>
+                </div>
+                <div>
+                  <p className="text-sm text-muted-foreground">Location</p>
+                  <p className="font-mono text-sm text-foreground">
+                    {selectedComplaint.latitude.toFixed(6)}, {selectedComplaint.longitude.toFixed(6)}
+                  </p>
+                </div>
+                {selectedComplaint.description && (
+                  <div>
+                    <p className="text-sm text-muted-foreground">Description</p>
+                    <p className="text-foreground">{selectedComplaint.description}</p>
+                  </div>
+                )}
+                <div>
+                  <p className="mb-2 text-sm text-muted-foreground">Update Status</p>
+                  <div className="flex flex-wrap gap-2">
+                    {(["Under Review", "In Progress", "Resolved", "Rejected"] as Status[]).map((status) => (
+                      <Button
+                        key={status}
+                        variant={status === "Rejected" ? "destructive" : "outline"}
+                        size="sm"
+                        onClick={() => updateStatus(selectedComplaint.id, status)}
+                        disabled={selectedComplaint.status === status}
+                      >
+                        {status}
+                      </Button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            )}
+          </DialogContent>
+        </Dialog>
+      </div>
+    </div>
+  )
+}

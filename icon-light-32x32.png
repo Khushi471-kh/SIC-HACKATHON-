@@ -1,0 +1,221 @@
+"use client"
+
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { Badge } from "@/components/ui/badge"
+
+type Priority = "Low" | "Medium" | "High" | "Critical"
+type Status = "Submitted" | "Under Review" | "In Progress" | "Resolved" | "Rejected"
+
+interface Complaint {
+  id: string
+  ticketId: string
+  latitude: number
+  longitude: number
+  areaId: string
+  priority: Priority
+  status: Status
+  confidence: number
+  createdAt: string
+  description?: string
+}
+
+interface HeatmapViewProps {
+  complaints: Complaint[]
+}
+
+export function HeatmapView({ complaints }: HeatmapViewProps) {
+  // Group complaints by area
+  const areaGroups = complaints.reduce((acc, complaint) => {
+    const area = complaint.areaId
+    if (!acc[area]) {
+      acc[area] = []
+    }
+    acc[area].push(complaint)
+    return acc
+  }, {} as Record<string, Complaint[]>)
+
+  // Calculate density for each area
+  const areaDensity = Object.entries(areaGroups).map(([areaId, areaComplaints]) => {
+    const criticalCount = areaComplaints.filter((c) => c.priority === "Critical").length
+    const highCount = areaComplaints.filter((c) => c.priority === "High").length
+    const score = areaComplaints.length + criticalCount * 3 + highCount * 1.5
+    return {
+      areaId,
+      count: areaComplaints.length,
+      criticalCount,
+      highCount,
+      score,
+      priority: criticalCount > 0 ? "Critical" : highCount > 1 ? "High" : areaComplaints.length > 3 ? "Medium" : "Low" as Priority,
+    }
+  }).sort((a, b) => b.score - a.score)
+
+  const maxScore = Math.max(...areaDensity.map((a) => a.score), 1)
+
+  // Generate grid positions for visual heatmap
+  const gridSize = 5
+  const grid: Array<{ x: number; y: number; intensity: number; count: number }> = []
+
+  for (let y = 0; y < gridSize; y++) {
+    for (let x = 0; x < gridSize; x++) {
+      const areaIndex = y * gridSize + x
+      const area = areaDensity[areaIndex]
+      grid.push({
+        x,
+        y,
+        intensity: area ? area.score / maxScore : 0,
+        count: area?.count || 0,
+      })
+    }
+  }
+
+  const getHeatColor = (intensity: number) => {
+    if (intensity === 0) return "rgba(30, 41, 59, 0.5)"
+    if (intensity < 0.25) return "rgba(34, 197, 94, 0.4)"
+    if (intensity < 0.5) return "rgba(234, 179, 8, 0.5)"
+    if (intensity < 0.75) return "rgba(249, 115, 22, 0.6)"
+    return "rgba(239, 68, 68, 0.7)"
+  }
+
+  return (
+    <div className="space-y-6">
+      {/* Heatmap Visualization */}
+      <Card>
+        <CardHeader>
+          <CardTitle>Area Density Heatmap</CardTitle>
+          <CardDescription>Complaint concentration by geographic area</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <div className="relative aspect-square max-w-2xl mx-auto overflow-hidden rounded-lg bg-slate-900 border border-border">
+            {/* Grid overlay */}
+            <div className="absolute inset-0 grid gap-1 p-2" style={{ gridTemplateColumns: `repeat(${gridSize}, 1fr)` }}>
+              {grid.map((cell, i) => (
+                <div
+                  key={i}
+                  className="relative rounded-lg transition-all duration-300 hover:scale-105 cursor-pointer group"
+                  style={{ backgroundColor: getHeatColor(cell.intensity) }}
+                >
+                  {cell.count > 0 && (
+                    <div className="absolute inset-0 flex items-center justify-center">
+                      <span className="text-lg font-bold text-white drop-shadow-lg">{cell.count}</span>
+                    </div>
+                  )}
+                  {/* Tooltip */}
+                  {cell.count > 0 && (
+                    <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 hidden group-hover:block z-10">
+                      <div className="rounded-lg bg-card border border-border p-2 text-xs shadow-lg whitespace-nowrap">
+                        <p className="font-semibold text-foreground">{cell.count} complaints</p>
+                        <p className="text-muted-foreground">Click to view details</p>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+
+            {/* Legend */}
+            <div className="absolute bottom-3 right-3 rounded-lg bg-card/90 backdrop-blur-sm border border-border p-3">
+              <p className="mb-2 text-xs font-medium text-muted-foreground">Density Scale</p>
+              <div className="flex gap-1">
+                {[0, 0.25, 0.5, 0.75, 1].map((intensity) => (
+                  <div
+                    key={intensity}
+                    className="h-4 w-6 rounded"
+                    style={{ backgroundColor: getHeatColor(intensity) }}
+                  />
+                ))}
+              </div>
+              <div className="mt-1 flex justify-between text-xs text-muted-foreground">
+                <span>Low</span>
+                <span>High</span>
+              </div>
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* Area Priority List */}
+      <Card>
+        <CardHeader>
+          <CardTitle>Priority Areas</CardTitle>
+          <CardDescription>Areas ranked by complaint density and severity</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <div className="space-y-3">
+            {areaDensity.slice(0, 10).map((area, index) => (
+              <div
+                key={area.areaId}
+                className="flex items-center justify-between rounded-lg bg-secondary/50 p-4"
+              >
+                <div className="flex items-center gap-4">
+                  <div className="flex h-8 w-8 items-center justify-center rounded-full bg-primary/20 text-primary font-bold">
+                    {index + 1}
+                  </div>
+                  <div>
+                    <p className="font-semibold text-foreground">{area.areaId}</p>
+                    <p className="text-sm text-muted-foreground">
+                      {area.count} complaints
+                      {area.criticalCount > 0 && ` (${area.criticalCount} critical)`}
+                    </p>
+                  </div>
+                </div>
+                <div className="flex items-center gap-3">
+                  <div className="text-right">
+                    <p className="text-sm text-muted-foreground">Priority Score</p>
+                    <p className="font-bold text-foreground">{area.score.toFixed(1)}</p>
+                  </div>
+                  <Badge
+                    className={
+                      area.priority === "Critical"
+                        ? "bg-red-500"
+                        : area.priority === "High"
+                        ? "bg-amber-500"
+                        : area.priority === "Medium"
+                        ? "bg-blue-500"
+                        : "bg-slate-500"
+                    }
+                  >
+                    {area.priority}
+                  </Badge>
+                </div>
+              </div>
+            ))}
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* Summary Stats */}
+      <div className="grid gap-4 sm:grid-cols-3">
+        <Card>
+          <CardContent className="pt-6">
+            <div className="text-center">
+              <p className="text-3xl font-bold text-red-400">
+                {areaDensity.filter((a) => a.priority === "Critical").length}
+              </p>
+              <p className="text-sm text-muted-foreground">Critical Areas</p>
+            </div>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="pt-6">
+            <div className="text-center">
+              <p className="text-3xl font-bold text-amber-400">
+                {areaDensity.filter((a) => a.priority === "High").length}
+              </p>
+              <p className="text-sm text-muted-foreground">High Priority Areas</p>
+            </div>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="pt-6">
+            <div className="text-center">
+              <p className="text-3xl font-bold text-primary">
+                {Object.keys(areaGroups).length}
+              </p>
+              <p className="text-sm text-muted-foreground">Total Affected Areas</p>
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+    </div>
+  )
+}
